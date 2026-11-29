@@ -1,0 +1,65 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: base64 -d project.b64.txt > project.zip && unzip -oq project.zip
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx vite build
+      - name: Android project
+        run: |
+          echo "$KS_B64" | base64 -d > release.jks
+          npx cap add android
+          npx cap sync android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' $M
+          R=android/app/src/main/res
+          rm -rf $R/mipmap-anydpi-v26
+          for s in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=$R/mipmap-${s%%:*}; n=${s##*:}
+            cp assets/i${n}.png $d/ic_launcher.png
+            cp $d/ic_launcher.png $d/ic_launcher_round.png
+            cp $d/ic_launcher.png $d/ic_launcher_foreground.png
+          done
+          python3 - <<'PY'
+          import re,os
+          p='android/app/build.gradle'
+          s=open(p).read()
+          n=os.environ.get('RUN','1')
+          s=re.sub(r'versionCode \d+','versionCode '+n,s)
+          s=re.sub(r'versionName "[^"]*"','versionName "1.0.'+n+'"',s)
+          s+='''
+          android {
+              signingConfigs { release { storeFile file("../../release.jks"); storePassword System.getenv("KS_PASS"); keyAlias "microbus"; keyPassword System.getenv("KS_PASS") } }
+              buildTypes { release { signingConfig signingConfigs.release } }
+          }
+          '''
+          open(p,'w').write(s)
+          PY
+        env:
+          RUN: ${{ github.run_number }}
+          KS_B64: ${{ secrets.KS_B64 }}
+      - name: Build release APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+      - name: Publish
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk microbus.apk
+          echo "SHA256 $(sha256sum microbus.apk | cut -d' ' -f1)"
+          echo "SIZE $(stat -c %s microbus.apk)"
+          echo "VERSIONCODE ${{ github.run_number }}"
+          gh release view microbus-apk >/dev/null 2>&1 || gh release create microbus-apk --title "Microbus APK" --notes "Latest build"
+          gh release upload microbus-apk microbus.apk --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }
