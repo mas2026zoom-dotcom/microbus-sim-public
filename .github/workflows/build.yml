@@ -10,6 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Store assets
+        run: |
+          mkdir -p store-assets
+          while read n b; do echo "$b" | base64 -d > store-assets/$n.png; done < assets.b64.txt
+          git config user.name "build-bot"; git config user.email "bot@users.noreply.github.com"
+          git add store-assets
+          git diff --cached --quiet || (git commit -m "Add store assets" && git push)
       - run: base64 -d project.b64.txt > project.zip && unzip -oq project.zip
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
