@@ -23,6 +23,8 @@ jobs:
           mkdir -p public
           cat voices-*.b64.txt | tr -d '\n' | base64 -d | tar xz -C public
           ls public/voices | wc -l
+      - name: Textures (CC0, ambientCG)
+        run: bash tools/tex.sh
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
