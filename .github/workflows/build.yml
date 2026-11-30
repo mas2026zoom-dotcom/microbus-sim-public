@@ -77,7 +77,8 @@ jobs:
           s=open(p).read()
           n=os.environ.get('RUN','1')
           s=re.sub(r'versionCode \d+','versionCode '+n,s)
-          s=re.sub(r'versionName "[^"]*"','versionName "1.0.'+n+'"',s)
+          vn=open('VERSION').read().strip() if os.path.exists('VERSION') else '1.0.'+n
+          s=re.sub(r'versionName "[^"]*"','versionName "'+vn+'"',s)
           s+='''
           android {
               signingConfigs { release { storeFile file("../../release.jks"); storePassword System.getenv("KS_PASS"); keyAlias "microbus"; keyPassword System.getenv("KS_PASS") } }
